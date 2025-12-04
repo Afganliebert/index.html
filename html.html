@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hand Tracking 3D Yae Miko with MediaPipe + Three.js</title>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/hands.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+    <style>
+        body { margin: 0; overflow: hidden; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+    <div id="container"></div>
+    <video id="video" autoplay muted style="display: none;"></video>
+    <canvas id="output_canvas" style="display: none;"></canvas>
+
+    <script>
+        // Inisialisasi Three.js
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        document.getElementById('container').appendChild(renderer.domElement);
+
+        // Tambahkan pencahayaan untuk model 3D
+        const ambientLight = new THREE.AmbientLight(0xffffff, 0.5);
+        scene.add(ambientLight);
+        const directionalLight = new THREE.DirectionalLight(0xffffff, 0.5);
+        directionalLight.position.set(0, 1, 0);
+        scene.add(directionalLight);
+
+        // Muat model 3D Yae Miko (placeholder GLTF - ganti dengan model Anda sendiri)
+        const loader = new THREE.GLTFLoader();
+        let yaeMiko;
+        loader.load(
+            'https://example.com/path/to/yae_miko_model.gltf', // GANTI DENGAN URL MODEL ANDA (misalnya dari Sketchfab atau lokal)
+            (gltf) => {
+                yaeMiko = gltf.scene;
+                yaeMiko.scale.set(0.5, 0.5, 0.5); // Skala model agar pas
+                scene.add(yaeMiko);
+            },
+            undefined,
+            (error) => {
+                console.error('Error loading model:', error);
+            }
+        );
+
+        camera.position.z = 5;
+
+        // Fungsi animasi Three.js
+        function animate() {
+            requestAnimationFrame(animate);
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        // Inisialisasi MediaPipe Hands
+        const videoElement = document.getElementById('video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands@0.4.1646424915/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.5,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults((results) => {
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0 && yaeMiko) {
+                const landmarks = results.multiHandLandmarks[0];
+                // Gunakan landmark telapak tangan (index 0) untuk posisi model
+                const palmX = landmarks[0].x * 10 - 5; // Skala dan offset
+                const palmY = -(landmarks[0].y * 10 - 5); // Balik Y
+                const palmZ = landmarks[0].z * 10; // Z untuk kedalaman
+
+                yaeMiko.position.set(palmX, palmY, palmZ);
+            }
+        });
+
+        // Akses webcam
+        navigator.mediaDevices.getUserMedia({ video: true }).then((stream) => {
+            videoElement.srcObject = stream;
+            videoElement.play();
+
+            // Loop untuk memproses frame
+            const processFrame = async () => {
+                await hands.send({ image: videoElement });
+                requestAnimationFrame(processFrame);
+            };
+            processFrame();
+        }).catch((err) => {
+            console.error('Error accessing webcam:', err);
+        });
+
+        // Resize handler
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
